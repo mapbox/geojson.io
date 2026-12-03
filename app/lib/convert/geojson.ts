@@ -14,7 +14,7 @@ class CGeoJSON implements FileType {
   label = 'GeoJSON';
   extensions = ['.geojson', '.json'];
   filenames = [] as string[];
-  mimes = [] as string[];
+  mimes = ['application/geo+json', 'application/vnd.geo+json'] as string[];
   forwardBinary(file: ArrayBuffer, options?: ImportOptions) {
     return readAsText(file).chain((text) => {
       return this.forwardString(text, options);
