@@ -1,12 +1,12 @@
 import { MapContext } from 'app/context/map_context';
 import { useImportFile, useImportString } from 'app/hooks/use_import';
 import { DEFAULT_IMPORT_OPTIONS, detectType } from 'app/lib/convert';
+import { parseDataUrl } from 'app/lib/parse_data_url';
 import { gzipDecode } from 'app/lib/url_encoding';
 import { useSetAtom } from 'jotai';
 import { useCallback, useContext, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { dialogAtom } from 'state/jotai';
-import { match } from 'ts-pattern';
 import { useSearchParams } from 'wouter';
 import { useZoomTo } from 'app/hooks/use_zoom_to';
 import { getExtent } from 'app/lib/geometry';
@@ -146,6 +146,23 @@ export function UrlAPI() {
       }
 
       // Handle URL encoded geojson
+      if (data.startsWith('data:')) {
+        const { type, text } = parseDataUrl(data);
+        if (type === 'application/json') {
+          doImportString(
+            text,
+            {
+              ...DEFAULT_IMPORT_OPTIONS,
+              type: 'geojson'
+            },
+            () => {}
+          );
+
+          getExtentAndZoomTo(text);
+        }
+        return;
+      }
+
       const url = new URL(data);
       if (url.protocol === 'https:') {
         const res = await fetch(url);
@@ -159,33 +176,6 @@ export function UrlAPI() {
         // Convert buffer to JSON for extent/zoom
         const text = new TextDecoder().decode(buffer);
         getExtentAndZoomTo(text);
-      } else if (url.protocol === 'data:') {
-        const [description, ...parts] = url.pathname.split(',');
-        const data = parts.join(',');
-        const [type, encoding] = description.split(';', 2) as [
-          string,
-          string | undefined
-        ];
-
-        const decoded = match(encoding)
-          .with(undefined, () => decodeURIComponent(data))
-          .with('base64', () => atob(data))
-          .otherwise(() => {
-            throw new Error('Unknown encoding in data url');
-          });
-
-        if (type === 'application/json') {
-          doImportString(
-            decoded,
-            {
-              ...DEFAULT_IMPORT_OPTIONS,
-              type: 'geojson'
-            },
-            () => {}
-          );
-
-          getExtentAndZoomTo(decoded);
-        }
       } else {
         toast.error(
           'Couldn’t handle this ?load argument - urls and data urls are supported'
